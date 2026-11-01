@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我的步数 - 月报表生成器</title>
+<script src="./html2canvas.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  body { background: #e8ecf1; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 20px 10px 40px; }
+
+  /* ===== 图外控制区 ===== */
+  .ctrl { background: #fff; border-radius: 12px; padding: 16px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.08); margin-bottom: 20px; max-width: 560px; }
+  .ctrl label { font-size: 13px; color: #666; }
+  .ctrl input { border: 1px solid #ddd; border-radius: 6px; padding: 7px 10px; font-size: 14px; width: 130px; }
+  .ctrl input[type="number"] { width: 100px; }
+  .ctrl button { border: none; border-radius: 6px; padding: 8px 20px; font-size: 14px; cursor: pointer; color: #fff; }
+  .ctrl button.gen { background: #29b6f6; }
+  .ctrl button.save { background: #4caf50; }
+  .ctrl button:active { opacity: .85; }
+  .avg-chip { font-size: 13px; color: #333; background: #f1f6fa; border: 1px solid #dbe7f0; border-radius: 6px; padding: 6px 12px; }
+  .avg-chip b { color: #1e9be0; font-size: 15px; }
+
+  /* ===== 手机图（要保存的部分）===== */
+  .phone { width: 497px; max-width: 100%; background: #f0f2f5; border-radius: 4px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,.15); }
+  .hdr { background: linear-gradient(180deg, #45c0fa 0%, #2eb2f2 100%); color: #fff; padding: 10px 14px 16px; }
+  .hdr .status { display: flex; justify-content: space-between; align-items: center; font-size: 13px; opacity: .95; margin-bottom: 14px; }
+  .hdr .status .icons { display: flex; align-items: center; gap: 5px; }
+  .hdr .status svg { display: block; }
+  .hdr .status .g4 { font-size: 11px; font-weight: 700; letter-spacing: .5px; }
+  .hdr .nav { position: relative; display: flex; align-items: center; justify-content: space-between; }
+  .hdr .nav .back { font-size: 22px; }
+  .hdr .nav .title { position: absolute; left: 50%; transform: translateX(-50%); font-size: 20px; font-weight: 600; white-space: nowrap; }
+  .capsule { background: rgba(0,0,0,.25); border-radius: 16px; padding: 4px 12px; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .capsule .dots { letter-spacing: 2px; font-weight: 700; }
+  .capsule .circle { width: 16px; height: 16px; border: 1.5px solid #fff; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; }
+  .userrow { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
+  .userrow .name { font-size: 17px; font-weight: 600; }
+  .tabs { background: rgba(255,255,255,.25); border-radius: 16px; display: flex; overflow: hidden; }
+  .tabs span { padding: 6px 18px; border-radius: 0; font-size: 14px; line-height: 1.2; }
+  .tabs span.on { background: #fff; color: #1e9be0; font-weight: 600; }
+  .tabs span.on:first-child { border-radius: 16px 0 0 16px; }
+  .tabs span.on:last-child { border-radius: 0 16px 16px 0; }
+
+  .banner-space { margin: 12px 10px; }
+
+  .topcard { background: #fff; margin: 0 10px 12px; border-radius: 10px; padding: 16px 14px; display: flex; align-items: center; }
+  .avatar { width: 64px; height: 64px; border-radius: 8px; background: #eef3f8 center/cover no-repeat; display: flex; align-items: center; justify-content: center; font-size: 34px; flex-shrink: 0; cursor: pointer; }
+  .topcard .stats { flex: 1; display: flex; justify-content: space-around; }
+  .top-item { text-align: center; }
+  .top-item .num { font-size: 22px; font-weight: 700; color: #333; }
+  .top-item .num small { font-size: 12px; font-weight: 400; color: #888; margin-left: 2px; }
+  .top-item .lbl { font-size: 12px; color: #999; margin-top: 5px; }
+
+  .calcard { background: #fff; margin: 0 10px 12px; border-radius: 10px; padding: 14px 8px 10px; }
+  .calbar { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 12px; }
+  .pill { background: #3ab5f2; color: #fff; border-radius: 4px; padding: 5px 15px; font-size: 13px; line-height: 1.3; }
+  .calbar .mtitle { font-size: 18px; font-weight: 600; color: #333; }
+  .calbar .side { display: flex; align-items: center; gap: 6px; }
+  .calbar .arrow { font-size: 24px; color: #b3b3b3; font-weight: 300; cursor: pointer; user-select: none; line-height: 1; padding: 0 2px; }
+  .calgrid { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .calhead { text-align: center; font-size: 14px; color: #555; padding: 8px 0 10px; }
+  .calcell { min-height: 62px; border: 1px solid #f0f0f0; margin: 1px; text-align: center; padding-top: 6px; }
+  .calcell .d { font-size: 12px; color: #666; }
+  .calcell .v { font-size: 14px; font-weight: 600; color: #2eaf4c; margin-top: 4px; word-break: break-all; }
+  .calcell .v.yellow { color: #f5a623; }
+  .calcell.today { background: #eaf7e6; }
+  .calcell .v[contenteditable="true"]:focus { outline: 1px solid #29b6f6; background: #f0fbff; }
+
+  .statcard { background: #fff; margin: 0 10px 12px; border-radius: 10px; padding: 16px; }
+  .statcard h3 { font-size: 15px; color: #333; margin-bottom: 14px; }
+  .statrow { display: flex; align-items: center; margin-bottom: 13px; font-size: 13px; color: #555; }
+  .statrow .name { width: 90px; text-align: left; margin-right: 12px; white-space: nowrap; }
+  .statrow .barwrap { flex: 1; background: #eef1f4; border-radius: 4px; height: 8px; overflow: hidden; }
+  .statrow .bar { height: 100%; background: #29b6f6; border-radius: 4px; }
+  .statrow .cnt { width: 40px; text-align: right; margin-left: 12px; font-size: 15px; font-weight: 600; color: #333; }
+
+  .footbar { background: #fff; padding: 10px 16px 14px; display: flex; align-items: center; gap: 10px; }
+  .footbar .logo { width: 30px; height: 30px; border-radius: 50%; background: #4caf50; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .footbar .txt { font-size: 16px; font-weight: 600; color: #333; }
+
+  .tip { color: #999; font-size: 12px; margin-top: 14px; text-align: center; }
+  [contenteditable="true"] { cursor: text; }
+
+  /* 导出预览弹层 */
+  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.75); z-index: 999; padding: 20px; overflow: auto; }
+  .modal.show { display: block; }
+  .modal-inner { max-width: 640px; margin: 0 auto; background: #fff; border-radius: 10px; padding: 12px; }
+  .modal-head { font-size: 14px; color: #333; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 2px 4px 10px; }
+  .modal-head b { color: #1e9be0; }
+  .modal-x { cursor: pointer; font-size: 18px; color: #999; }
+  .modal img { width: 100%; display: block; border: 1px solid #eee; }
+  .modal-foot { text-align: center; padding-top: 10px; }
+  .modal-foot a { color: #fff; background: #4caf50; border-radius: 6px; padding: 7px 18px; font-size: 14px; text-decoration: none; display: inline-block; }
+  .toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%) translateY(20px); background: rgba(0,0,0,.82); color: #fff; font-size: 14px; padding: 10px 20px; border-radius: 20px; opacity: 0; transition: .25s; pointer-events: none; z-index: 1000; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* 手机适配 */
+  @media (max-width: 520px) {
+    body { padding: 10px 6px 24px; }
+    .ctrl { padding: 10px; gap: 8px; margin-bottom: 12px; }
+    .ctrl label { font-size: 12px; }
+    .ctrl input { width: 112px; font-size: 13px; }
+    .ctrl input[type="number"] { width: 84px; }
+    .ctrl button { padding: 7px 12px; font-size: 13px; }
+    .avg-chip { font-size: 12px; padding: 5px 8px; }
+    .phone { width: 100%; }
+    .hdr .nav .title { font-size: 17px; }
+    .userrow .name { font-size: 15px; }
+    .tabs span { padding: 5px 12px; font-size: 13px; }
+    .topcard { padding: 12px 8px; }
+    .avatar { width: 52px; height: 52px; font-size: 26px; }
+    .top-item .num { font-size: 17px; }
+    .top-item .num small, .top-item .lbl { font-size: 11px; }
+    .calbar { padding: 0 2px 10px; }
+    .calbar .arrow { font-size: 24px; }
+    .calbar .mtitle { font-size: 15px; }
+    .pill { padding: 5px 10px; font-size: 12px; border-radius: 5px; }
+    .calhead { font-size: 12px; padding: 6px 0; }
+    .calcell { min-height: 48px; padding-top: 4px; }
+    .calcell .d { font-size: 11px; }
+    .calcell .v { font-size: 11px; margin-top: 2px; }
+    .statcard { padding: 12px; }
+    .statrow { font-size: 12px; }
+    .statrow .name { width: 76px; font-size: 11px; }
+    .statrow .cnt { font-size: 13px; width: 34px; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- 图外参数区 -->
+  <div class="ctrl">
+    <label>日期</label><input type="date" id="dateInput">
+    <label>平均步数</label><input type="number" id="stepInput" value="8000" min="0" step="100">
+    <span class="avg-chip">近十天平均：<b id="avg10">0</b> 步</span>
+    <button class="gen" id="genBtn">生成</button>
+    <button class="save" id="saveBtn">保存图片</button>
+  </div>
+
+  <!-- 手机图 -->
+  <div class="phone" id="phone">
+    <div class="hdr">
+      <div class="status">
+        <span id="clock" contenteditable="true" spellcheck="false">10:30</span>
+        <span class="icons">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M5 3 2 6"/><path d="M19 3l3 3"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M12 20.5 2.5 9.8A14.4 14.4 0 0 1 12 6.5c3.6 0 7 1.2 9.5 3.3L12 20.5z" opacity=".95"/><path d="M12 6.5c-3.7 0-7.2 1.3-9.8 3.6L0 7.8A17.6 17.6 0 0 1 12 3.5c4.6 0 8.9 1.6 12 4.3l-2.2 2.3A14.4 14.4 0 0 0 12 6.5z" opacity=".55"/></svg>
+          <svg id="sigIcon" width="16" height="14" viewBox="0 0 20 16" style="cursor:pointer"><rect x="0" y="10" width="3.4" height="6" rx="0.8" fill="#fff"/><rect x="5" y="7" width="3.4" height="9" rx="0.8" fill="#fff" opacity=".35"/><rect x="10" y="4" width="3.4" height="12" rx="0.8" fill="#fff" opacity=".35"/><rect x="15" y="0" width="3.4" height="16" rx="0.8" fill="#fff" opacity=".35"/></svg>
+          <span class="g4">4G</span>
+          <svg id="battIcon" width="24" height="13" viewBox="0 0 28 14" style="cursor:pointer"><rect x="0.7" y="0.7" width="23" height="12.6" rx="3" fill="none" stroke="#fff" stroke-width="1.4"/><rect id="battFill" x="2.6" y="2.6" width="15" height="8.8" rx="1.6" fill="#fff"/><rect x="25" y="4.5" width="2.4" height="5" rx="1.2" fill="#fff"/></svg>
+        </span>
+      </div>
+      <div class="nav">
+        <span class="back">‹</span>
+        <span class="title" contenteditable="true" spellcheck="false">我的步数</span>
+        <span class="capsule"><span class="dots">•••</span><span class="circle">◉</span></span>
+      </div>
+      <div class="userrow">
+        <span class="name" contenteditable="true" spellcheck="false">薛冬</span>
+        <span class="tabs"><span class="on">月报表</span><span>年报表</span></span>
+      </div>
+    </div>
+
+    <div class="banner-space"></div>
+
+    <div class="topcard">
+      <div class="avatar" id="avatar" title="点击更换头像">👴</div>
+      <input type="file" id="avatarFile" accept="image/*" hidden>
+      <div class="stats">
+        <div class="top-item"><div class="num"><span id="maxSteps">0</span><small>步</small></div><div class="lbl">本月最高</div></div>
+        <div class="top-item"><div class="num"><span id="distKm">0</span><small>公里</small></div><div class="lbl">本月距离</div></div>
+        <div class="top-item"><div class="num"><span id="punchDays">0</span><small>天</small></div><div class="lbl">本月打卡</div></div>
+      </div>
+    </div>
+
+    <div class="calcard">
+      <div class="calbar">
+        <span class="side"><span class="arrow" id="prevM">‹</span><span class="pill">App</span></span>
+        <span class="mtitle" id="calTitle">2026年10月</span>
+        <span class="side"><span class="pill">下载</span><span class="arrow" id="nextM">›</span></span>
+      </div>
+      <div class="calgrid" id="calHead"></div>
+      <div class="calgrid" id="calBody"></div>
+    </div>
+
+    <div class="statcard">
+      <h3>步数分布统计</h3>
+      <div id="statRows"></div>
+    </div>
+
+    <div class="footbar"><div class="logo">√</div><div class="txt">小步运动·APP</div></div>
+  </div>
+
+  <div class="modal" id="modal">
+    <div class="modal-inner">
+      <div class="modal-head">
+        <span id="modalTip">图片已生成：长按（或右键）图片保存到相册 / 本地</span>
+        <span class="modal-x" id="modalClose">✕</span>
+      </div>
+      <img id="outImg" alt="月报表">
+      <div class="modal-foot"><a id="dlLink" download="步数月报表.png">再试一次下载</a></div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <div class="tip">双击日历数字可改（>10000 变黄）；双击时间可改；点信号/电池切换少·中·满；「保存图片」一步弹出另存为窗口</div>
+
+<script>
+  const WEEK = ['日','一','二','三','四','五','六'];
+  const BUCKETS = [
+    { name: '6000 步以下', test: v => v < 6000 },
+    { name: '8000 步以下', test: v => v >= 6000 && v < 8000 },
+    { name: '10000 步以下', test: v => v >= 8000 && v <= 10000 },
+    { name: '10000 步以上', test: v => v > 10000 },
+  ];
+  let year, month, todayDay = 0, days = {};
+  const $ = id => document.getElementById(id);
+  const today = new Date();
+  $('dateInput').value = today.toISOString().slice(0,10);
+  $('calHead').innerHTML = WEEK.map(w => `<div class="calhead">${w}</div>`).join('');
+
+  function generate() {
+    const dv = $('dateInput').value;
+    if (!dv) return;
+    const [y, m, d] = dv.split('-').map(Number);
+    year = y; month = m; todayDay = d;
+    const base = Math.max(0, parseInt($('stepInput').value) || 0);
+    days = {};
+    for (let i = 1; i <= d; i++) {
+      // 以输入值为平均值上下浮动 ±3000
+      days[i] = Math.max(0, Math.round(base + (Math.random() * 6000 - 3000)));
+    }
+    render();
+  }
+
+  function render() {
+    $('calTitle').textContent = `${year}年${month}月`;
+    const firstDow = new Date(year, month - 1, 1).getDay();
+    const dim = new Date(year, month, 0).getDate();
+    let html = '';
+    for (let i = 0; i < firstDow; i++) html += '<div class="calcell" style="border:none"></div>';
+    for (let d = 1; d <= dim; d++) {
+      const v = days[d];
+      const has = v !== undefined;
+      const yellow = has && v > 10000;
+      html += `<div class="calcell ${d === todayDay ? 'today' : ''}">
+        <div class="d">${d}</div>
+        <div class="v ${yellow ? 'yellow' : ''}" data-day="${d}" ${has ? 'contenteditable="true" spellcheck="false"' : ''}>${has ? v : ''}</div>
+      </div>`;
+    }
+    $('calBody').innerHTML = html;
+    document.querySelectorAll('.v[contenteditable="true"]').forEach(el => {
+      el.addEventListener('blur', onEdit);
+      el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } });
+    });
+    recompute();
+  }
+
+  function onEdit(e) {
+    const el = e.target, d = Number(el.dataset.day);
+    const n = parseInt(el.textContent.replace(/\D/g, ''));
+    if (isNaN(n)) { el.textContent = days[d]; return; }
+    days[d] = n; el.textContent = n;
+    el.classList.toggle('yellow', n > 10000);
+    recompute();
+  }
+
+  function recompute() {
+    const vals = Object.values(days);
+    $('maxSteps').textContent = vals.length ? Math.max(...vals) : 0;
+    $('punchDays').textContent = vals.length;
+    $('distKm').textContent = Math.round(vals.reduce((a, b) => a + b, 0) / 1000 * 10) / 10;
+    const maxCnt = Math.max(1, vals.length);
+    $('statRows').innerHTML = BUCKETS.map(b => {
+      const c = vals.filter(b.test).length;
+      return `<div class="statrow"><div class="name">${b.name}</div>
+        <div class="barwrap"><div class="bar" style="width:${Math.round(c / maxCnt * 100)}%"></div></div>
+        <div class="cnt">${c}天</div></div>`;
+    }).join('');
+    updateAvg10();
+  }
+
+  function updateAvg10() {
+    if (!todayDay) { $('avg10').textContent = '—'; return; }
+    const end = new Date(year, month - 1, todayDay);
+    let sum = 0, cnt = 0;
+    for (let k = 0; k < 10; k++) {
+      const dt = new Date(end.getFullYear(), end.getMonth(), end.getDate() - k);
+      if (dt.getMonth() === end.getMonth()) {
+        const v = days[dt.getDate()];
+        if (v !== undefined) { sum += v; cnt++; }
+      }
+    }
+    $('avg10').textContent = cnt ? Math.round(sum / cnt) : 0;
+  }
+
+  $('genBtn').addEventListener('click', generate);
+  $('dateInput').addEventListener('change', generate);
+  $('prevM').addEventListener('click', () => { month--; if (month < 1) { month = 12; year--; } todayDay = 0; days = {}; render(); });
+  $('nextM').addEventListener('click', () => { month++; if (month > 12) { month = 1; year++; } todayDay = 0; days = {}; render(); });
+  async function exportPNG() {
+    const node = $('phone');
+    if (typeof html2canvas === 'function') {
+      try {
+        const canvas = await html2canvas(node, { scale: 2, useCORS: true, backgroundColor: '#f0f2f5' });
+        return canvas.toDataURL('image/png');
+      } catch (err) { console.warn('html2canvas 失败，改用内建导出', err); }
+    }
+    // 内建导出：DOM → SVG foreignObject → canvas（无需外部库）
+    const rect = node.getBoundingClientRect();
+    const w = Math.ceil(rect.width), h = Math.ceil(rect.height), scale = 2;
+    const clone = node.cloneNode(true);
+    clone.style.margin = '0';
+    clone.style.boxShadow = 'none';
+    clone.style.width = w + 'px';
+    const css = Array.from(document.querySelectorAll('style')).map(s => s.textContent).join('\n');
+    const xhtml = new XMLSerializer().serializeToString(clone);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * scale}" height="${h * scale}" viewBox="0 0 ${w} ${h}">` +
+      `<foreignObject x="0" y="0" width="${w}" height="${h}">` +
+      `<div xmlns="http://www.w3.org/1999/xhtml"><style>${css}</style>${xhtml}</div>` +
+      `</foreignObject></svg>`;
+    const img = new Image();
+    await new Promise((res, rej) => {
+      img.onload = res;
+      img.onerror = rej;
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = w * scale;
+    canvas.height = h * scale;
+    canvas.getContext('2d').drawImage(img, 0, 0, w * scale, h * scale);
+    return canvas.toDataURL('image/png');
+  }
+
+  // 一次性保存：优先弹系统「另存为」窗口自选位置
+  let toastTimer = null;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  const isWeChat = /MicroMessenger/i.test(navigator.userAgent);
+  const isTouch = isWeChat || /Android|iPhone|iPad|iPod|HarmonyOS/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && window.innerWidth < 900);
+
+  async function saveImage(dataUrl, name) {
+    const blob = await (await fetch(dataUrl)).blob();
+
+    // 手机 / 微信：直接弹图，长按保存到相册（这两类环境不支持系统另存为与下载）
+    if (isTouch) {
+      $('outImg').src = dataUrl;
+      $('dlLink').href = dataUrl;
+      $('dlLink').download = name;
+      $('modalTip').textContent = '长按图片 →「保存图片 / 存储到照片」即可存到相册';
+      $('modal').classList.add('show');
+      return;
+    }
+
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: name,
+          types: [{ description: 'PNG 图片', accept: { 'image/png': ['.png'] } }]
+        });
+        const w = await handle.createWritable();
+        await w.write(blob);
+        await w.close();
+        toast('已保存到你所选的文件夹');
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return; // 用户自己取消
+        console.warn('另存为窗口不可用，走退路', e);
+      }
+    }
+    // 退路：尝试下载 + 复制到剪贴板 + 弹层预览
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    let copied = false;
+    try {
+      if (navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        copied = true;
+      }
+    } catch (e) { /* 忽略 */ }
+    $('outImg').src = dataUrl;
+    $('dlLink').href = dataUrl;
+    $('dlLink').download = name;
+    $('modalTip').textContent = '右键点图片 →「图片另存为…」可自选位置（图片已复制到剪贴板）';
+    $('modal').classList.add('show');
+    toast(copied ? '图片已复制到剪贴板，可直接粘贴' : '请右键图片另存为');
+  }
+
+  $('modalClose').addEventListener('click', () => $('modal').classList.remove('show'));
+  $('modal').addEventListener('click', e => { if (e.target.id === 'modal') $('modal').classList.remove('show'); });
+
+  $('saveBtn').addEventListener('click', async () => {
+    const eds = Array.from(document.querySelectorAll('[contenteditable="true"]'));
+    eds.forEach(el => el.removeAttribute('contenteditable'));
+    $('saveBtn').textContent = '生成中…';
+    try {
+      const dataUrl = await exportPNG();
+      await saveImage(dataUrl, `步数月报表_${year}年${month}月.png`);
+    } catch (err) {
+      console.error(err);
+      toast('生成失败：' + (err && err.message ? err.message : '未知错误'));
+    } finally {
+      $('saveBtn').textContent = '保存图片';
+      eds.forEach(el => el.setAttribute('contenteditable', 'true'));
+    }
+  });
+
+  $('avatar').addEventListener('click', () => $('avatarFile').click());
+  $('avatarFile').addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      $('avatar').textContent = '';
+      $('avatar').style.backgroundImage = `url(${reader.result})`;
+    };
+    reader.readAsDataURL(f);
+  });
+
+  // 状态栏时间：默认当前时间，可双击改
+  const now = new Date();
+  $('clock').textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+  // 信号：少 / 中 / 满，点一下变一档
+  const SIG = [1, 3, 4];
+  let sigLevel = 2;
+  const paintSig = () => {
+    Array.from($('sigIcon').querySelectorAll('rect')).forEach((r, i) => {
+      r.style.opacity = i < SIG[sigLevel] ? 1 : .35;
+    });
+  };
+  paintSig();
+  $('sigIcon').addEventListener('click', () => { sigLevel = (sigLevel + 1) % 3; paintSig(); });
+
+  // 电量：少 / 中 / 满，点一下变一档
+  const BATT = [6, 15, 23];
+  let battLevel = 1;
+  const paintBatt = () => $('battFill').setAttribute('width', BATT[battLevel]);
+  paintBatt();
+  $('battIcon').addEventListener('click', () => { battLevel = (battLevel + 1) % 3; paintBatt(); });
+
+  generate();
+
+  // 自检：?exp=1 时执行一次导出并把结果长度写进标题，便于自动化验证
+  if (location.search.indexOf('exp=1') > -1) {
+    const eds = Array.from(document.querySelectorAll('[contenteditable="true"]'));
+    eds.forEach(el => el.removeAttribute('contenteditable'));
+    exportPNG().then(u => { document.title = 'EXP=' + u.length; })
+      .catch(e => { document.title = 'ERR=' + (e && e.message); })
+      .finally(() => eds.forEach(el => el.setAttribute('contenteditable', 'true')));
+  }
+
+  // 供外部截图使用：?shot=1 时只保留手机图
+  if (location.search.indexOf('shot=1') > -1) {
+    document.querySelector('.ctrl').style.display = 'none';
+    document.querySelector('.tip').style.display = 'none';
+    document.body.style.padding = '0';
+    document.body.style.background = '#ffffff';
+    document.body.style.alignItems = 'flex-start';
+    document.querySelector('.phone').style.boxShadow = 'none';
+    document.title = 'H=' + Math.ceil(document.querySelector('.phone').getBoundingClientRect().height);
+  }
+</script>
+</body>
+</html>
